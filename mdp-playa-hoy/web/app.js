@@ -28,6 +28,15 @@ const DIAS_CONFIABLES = 3;    // desde el cuarto día, el viento pronosticado ca
 const HORAS_GRAFICO = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
 const DIAS_SEMANA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 const COLORES_PLAYA = ["#185fa5", "#d85a30", "#1d9e75", "#7f77dd", "#ba7517", "#d4537e"];
+// Viento de varios modelos: cuando no se ponen de acuerdo, el promedio esconde que
+// alguno rota el viento al mar. Se usan todos para el puntaje y para avisar el riesgo.
+const MODELOS = [
+  ["ecmwf_ifs025", "ECMWF"], ["gfs_seamless", "GFS"], ["icon_seamless", "ICON"],
+  ["ukmo_seamless", "UKMO"], ["meteofrance_seamless", "Météo-France"], ["gem_seamless", "GEM"],
+];
+const MOLESTA_PUNTOS = 85;    // un modelo "trae viento del mar" a una playa si viene del mar y su puntaje de viento baja de esto
+const HORAS_ADELANTE = 4;     // cuánto mira hacia adelante el aviso de cambio de viento
+const BAJA_SENSACION = 3;     // °C de caída de la sensación térmica que también avisa
 const PLAYAS_EN_GRAFICO = 5;  // las de mejor puntaje promedio del día (más la elegida)
 const ETIQUETAS_FIJAS = 5;    // en el mapa, las primeras del ranking llevan el nombre siempre visible
 
@@ -50,11 +59,19 @@ async function pedirJSON(url) {
 
 async function cargarPronostico() {
   const comun = { timezone: "America/Argentina/Buenos_Aires", forecast_days: DIAS_PRONOSTICO };
-  const tiempo = await pedirJSON("https://api.open-meteo.com/v1/forecast?" + new URLSearchParams({
-    ...comun,
-    latitude: CENTRO[0], longitude: CENTRO[1], wind_speed_unit: "kmh",
-    hourly: "temperature_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,precipitation_probability,uv_index",
-  }));
+  const punto = { latitude: CENTRO[0], longitude: CENTRO[1], wind_speed_unit: "kmh" };
+  const [tiempo, modelos] = await Promise.all([
+    pedirJSON("https://api.open-meteo.com/v1/forecast?" + new URLSearchParams({
+      ...comun, ...punto,
+      hourly: "temperature_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,precipitation_probability,uv_index",
+    })),
+    // Si esta falla, la página sigue con el viento de la mezcla de Open-Meteo
+    pedirJSON("https://api.open-meteo.com/v1/forecast?" + new URLSearchParams({
+      ...comun, ...punto,
+      models: MODELOS.map(([id]) => id).join(","),
+      hourly: "wind_speed_10m,wind_direction_10m,wind_gusts_10m",
+    })).then((r) => r.hourly).catch(() => null),
+  ]);
   // El modelo marino necesita un punto en el agua: un poco al este de la costa
   const puntoMar = { latitude: CENTRO[0], longitude: ZONA.este + 0.03 };
   let mar = null;
@@ -70,7 +87,7 @@ async function cargarPronostico() {
       /* se prueba con menos variables; si falla todo, se sigue sin datos del mar */
     }
   }
-  return { tiempo: tiempo.hourly, mar: mar ? mar.hourly : null };
+  return { tiempo: tiempo.hourly, modelos, mar: mar ? mar.hourly : null };
 }
 
 function datosHora(pron, fecha, hora) {
@@ -79,6 +96,8 @@ function datosHora(pron, fecha, hora) {
   if (i < 0) return null;
   const t = pron.tiempo;
   const j = pron.mar ? pron.mar.time.indexOf(clave) : -1;
+  const k = pron.modelos ? pron.modelos.time.indexOf(clave) : -1;
+  const m = pron.modelos;
   return {
     temp: t.temperature_2m[i],
     sensacion: t.apparent_temperature[i],
@@ -91,6 +110,13 @@ function datosHora(pron, fecha, hora) {
     olas: j >= 0 ? pron.mar.wave_height?.[j] : null,
     agua: j >= 0 ? pron.mar.sea_surface_temperature?.[j] ?? null : null,
     marea: j >= 0 ? marea(pron.mar, j) : null,
+    // Viento de cada modelo (sin los que no llegan a ese día)
+    modelos: k < 0 ? [] : MODELOS.map(([id, nombre]) => ({
+      nombre,
+      viento: m[`wind_speed_10m_${id}`]?.[k],
+      vientoDesde: m[`wind_direction_10m_${id}`]?.[k],
+      rafagas: m[`wind_gusts_10m_${id}`]?.[k],
+    })).filter((x) => x.viento != null && x.vientoDesde != null),
   };
 }
 
@@ -115,20 +141,35 @@ function marea(mar, j) {
 
 // --- Modelo ----------------------------------------------------------------------
 
-function evaluar(playa, cond, sombra, prioridad) {
-  const exp = S.exposicion(playa.rumboMar, cond.vientoDesde);
+// Cuánto molesta un viento (velocidad, de dónde viene, ráfagas) en una playa
+function vientoEn(playa, viento, desde, rafagas, sensacion) {
+  const exp = S.exposicion(playa.rumboMar, desde);
   const delMar = (1 + exp.coseno) / 2;   // 1 de frente desde el mar, 0 desde tierra
-  const sentido = Math.max(cond.viento, PESO_RAFAGAS * (cond.rafagas ?? 0));
+  const sentido = Math.max(viento, PESO_RAFAGAS * (rafagas ?? 0));
   const efectivo = sentido * (F_TIERRA + (1 - F_TIERRA) * delMar);
-  const calor = Math.min(CALOR_MAX_KMH, Math.max(0, cond.sensacion - CALOR_DESDE) * KMH_POR_GRADO);
+  const calor = Math.min(CALOR_MAX_KMH, Math.max(0, sensacion - CALOR_DESDE) * KMH_POR_GRADO);
   const comodo = VIENTO_COMODO + calor * delMar;
-  const puntosViento = Math.max(0, Math.min(100, 100 - Math.max(0, efectivo - comodo) * PUNTOS_POR_KMH));
+  const puntos = Math.max(0, Math.min(100, 100 - Math.max(0, efectivo - comodo) * PUNTOS_POR_KMH));
+  return { exp, efectivo, puntos };
+}
+
+function evaluar(playa, cond, sombra, prioridad) {
+  // Lo que se muestra (tipo de viento, km/h efectivos) sale de la mezcla de Open-Meteo;
+  // el puntaje de viento es el promedio de los modelos, así pesa si alguno rota al mar.
+  const { exp, efectivo, puntos } = vientoEn(playa, cond.viento, cond.vientoDesde, cond.rafagas, cond.sensacion);
+  const porModelo = cond.modelos.map((m) => {
+    const v = vientoEn(playa, m.viento, m.vientoDesde, m.rafagas, cond.sensacion);
+    return { ...m, molesta: v.exp.tipo === "del mar" && v.puntos < MOLESTA_PUNTOS, puntos: v.puntos };
+  });
+  const puntosViento = porModelo.length ? porModelo.reduce((a, m) => a + m.puntos, 0) / porModelo.length : puntos;
+  const delMar = porModelo.filter((m) => m.molesta);
+  const riesgo = { n: delMar.length, total: porModelo.length, modelos: delMar };
   // Mientras quede SOL_SUFICIENTE % de arena al sol hay lugar: recién ahí la sombra empieza a restar
   const puntosSol = sombra === null ? 0 : Math.min(100, (100 * (100 - sombra)) / SOL_SUFICIENTE);
   const w = prioridad / 100;
   const pesoSol = (1 - w) * (1 - (cond.nubes ?? 0) / 100);   // con cielo cubierto la sombra importa menos
   const puntaje = (w + pesoSol) > 0 ? (w * puntosViento + pesoSol * puntosSol) / (w + pesoSol) : puntosViento;
-  return { exp, efectivo, puntosViento, puntosSol, sombra, puntaje: Math.round(puntaje) };
+  return { exp, efectivo, puntosViento, puntosSol, sombra, riesgo, puntaje: Math.round(puntaje) };
 }
 
 async function iniciar() {
@@ -197,6 +238,11 @@ async function iniciar() {
     estado.fecha = sumarDias(estado.fecha, 1);
     estado.minutos = 11 * 60;
   }
+  // ?fecha=2027-01-10&hora=17 abre en ese día y hora (para compartir el link)
+  const pedido = new URLSearchParams(location.search);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(pedido.get("fecha") || "")) estado.fecha = pedido.get("fecha");
+  const horaPedida = Number(pedido.get("hora"));
+  if (horaPedida >= 8 && horaPedida <= 21) estado.minutos = Math.round(horaPedida * 2) * 30;
 
   // Sombra por playa, con caché por fecha y minuto
   const cacheSombras = new Map();
@@ -276,8 +322,11 @@ async function iniciar() {
       (cond.olas !== null && cond.olas !== undefined ? `<dt>Olas</dt><dd>${cond.olas.toFixed(1)} m</dd>` : "") +
       (cond.agua !== null && cond.agua !== undefined ? `<dt>Agua</dt><dd>${Math.round(cond.agua)}°</dd>` : "") +
       (cond.uv !== null && !sinSol ? `<dt>UV</dt><dd>${Math.round(cond.uv)}${cond.uv >= UV_ALTO ? " (muy alto)" : ""}</dd>` : "") +
-      (cond.marea ? `<dt>Marea</dt><dd>${textoMarea(cond.marea)}</dd>` : "");
+      (cond.marea ? `<dt>Marea</dt><dd>${textoMarea(cond.marea)}</dd>` : "") +
+      (cond.modelos.length ? `<dt>Modelos</dt><dd class="modelos">${cond.modelos.map((m) =>
+        `${m.nombre} ${Math.round(m.viento)} ${cardinal(m.vientoDesde)}`).join(" · ")}</dd>` : "");
     const alertas = [
+      loQueViene(estado.elegida),
       cond.lluvia >= LLUVIA_PROBABLE && `${cond.lluvia}% de probabilidad de lluvia a esa hora.`,
       cond.rafagas >= RAFAGAS_FUERTES && `Ráfagas de ${Math.round(cond.rafagas)} km/h: ojo con las sombrillas.`,
       !sinSol && cond.uv >= UV_ALTO && `UV ${Math.round(cond.uv)}: protector y sombrilla.`,
@@ -289,7 +338,8 @@ async function iniciar() {
         <span class="puntaje p-${clase(r.puntaje)}">${r.puntaje}</span>
         <span class="nombre">${r.playa.etiqueta}</span>
         <span class="detalle">Viento ${r.exp.tipo} · ${Math.round(r.efectivo)} km/h efectivos ·
-          ${r.sombra === null ? "sin sol" : Math.round(r.sombra) + "% en sombra"}</span>
+          ${r.sombra === null ? "sin sol" : Math.round(r.sombra) + "% en sombra"}${
+          r.riesgo.n ? ` · <span class="riesgo">viento del mar en ${r.riesgo.n} de ${r.riesgo.total} modelos</span>` : ""}</span>
       </li>`).join("");
     $("ranking").querySelectorAll("li").forEach((li) => (li.onclick = () => {
       estado.elegida = playas.find((p) => p.id === li.dataset.id);
@@ -323,6 +373,46 @@ async function iniciar() {
     actualizarMarcaGrafico();
   }
 
+  // Mira las horas siguientes en la playa elegida: si la mayoría de los modelos rota
+  // el viento al mar (y ahora no), o si la sensación térmica cae, avisa a qué hora
+  // y qué playas quedan más reparadas.
+  function loQueViene(playa) {
+    if (!playa) return null;
+    const h0 = Math.round(estado.minutos / 60);
+    const ahora = evaluarTodas(estado.fecha, h0 * 60);
+    if (!ahora) return null;
+    const r0 = ahora.res.find((r) => r.playa === playa);
+    const mayoria = (r) => r.riesgo.total > 0 && 2 * r.riesgo.n >= r.riesgo.total;
+    for (let h = h0 + 1; h <= Math.min(21, h0 + HORAS_ADELANTE); h++) {
+      const ev = evaluarTodas(estado.fecha, h * 60);
+      if (!ev) break;
+      const r = ev.res.find((x) => x.playa === playa);
+      const rota = mayoria(r) && !mayoria(r0);
+      const enfria = ahora.cond.sensacion - ev.cond.sensacion >= BAJA_SENSACION;
+      if (!rota && !enfria) continue;
+      const partes = [];
+      if (rota) {
+        const desde = direccionMedia(r.riesgo.modelos.map((m) => m.vientoDesde));
+        const kmh = Math.round(r.riesgo.modelos.reduce((a, m) => a + m.viento, 0) / r.riesgo.n);
+        partes.push(`${r.riesgo.n} de ${r.riesgo.total} modelos rotan el viento al ${cardinal(desde)} (~${kmh} km/h), ` +
+          `que en ${playa.etiqueta} viene del mar`);
+      }
+      if (enfria) partes.push(`la sensación baja de ${Math.round(ahora.cond.sensacion)}° a ${Math.round(ev.cond.sensacion)}°`);
+      const reparadas = ev.res.filter((x) => x.playa !== playa && !mayoria(x) && x.puntaje >= r.puntaje + 10)
+        .sort((a, b) => b.puntaje - a.puntaje).slice(0, 2).map((x) => x.playa.etiqueta);
+      return `Ojo, a eso de las ${h} h: ${partes.join(" y ")}.` +
+        (reparadas.length ? ` Si te quedás, ${reparadas.join(" o ")} ${reparadas.length > 1 ? "quedan" : "queda"} más reparada${reparadas.length > 1 ? "s" : ""}.` : "");
+    }
+    return null;
+  }
+
+  // Promedio de direcciones (en grados), como vectores: el de 350° y 10° es 0°, no 180°
+  function direccionMedia(grados) {
+    const x = grados.reduce((a, g) => a + Math.sin((g * Math.PI) / 180), 0);
+    const y = grados.reduce((a, g) => a + Math.cos((g * Math.PI) / 180), 0);
+    return ((Math.atan2(x, y) * 180) / Math.PI + 360) % 360;
+  }
+
   function textoMarea(m) {
     const tendencia = m.sube ? "subiendo" : "bajando";
     if (!m.extremo) return tendencia;
@@ -341,6 +431,7 @@ async function iniciar() {
     if (cond.sensacion > CALOR_DESDE && r.exp.tipo !== "de tierra") partes.push("hace calor, así que la brisa del mar se agradece");
     if (PESO_RAFAGAS * cond.rafagas > cond.viento) partes.push(`las ráfagas de ${Math.round(cond.rafagas)} km/h pesan más que el promedio`);
     if (cond.nubes >= 70) partes.push("cielo cubierto, así que la sombra pesa poco");
+    if (r.riesgo.n) partes.push(`ojo: ${r.riesgo.n} de ${r.riesgo.total} modelos le traen viento del mar a esa hora`);
     const texto = partes.join("; ");
     return texto.charAt(0).toUpperCase() + texto.slice(1) + ".";
   }

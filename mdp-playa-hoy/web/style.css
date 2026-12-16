@@ -30,3 +30,5 @@
 .viento svg { display: block; margin: 0 auto 2px; }
 .etiqueta-playa { background: transparent; border: 0; box-shadow: none; font-weight: 600; font-size: 12px; color: #1d1d1b; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
 .etiqueta-playa::before { display: none; }
+.ranking .riesgo { color: #b35c00; }
+.condiciones .modelos { font-size: 12px; line-height: 1.5; }

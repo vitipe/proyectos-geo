@@ -179,6 +179,10 @@ anotá:
 Si un día podés, mirá también la primera opción que daba la página y si te parece
 que era la mejor.
 
+**Los días que te saque el viento**, anotá la hora en que se levantó y de dónde venía.
+Con eso reviso si los modelos lo venían avisando (la fila "Modelos" y el aviso
+"Ojo, a eso de las…") y ajusto cuándo salta el aviso.
+
 **Qué pasarme:** la tabla a fin de las vacaciones, o a mitad si algo da muy distinto.
 Con eso ajusto `F_TIERRA`, `VIENTO_COMODO`, `PUNTOS_POR_KMH`, `CALOR_DESDE`,
 `KMH_POR_GRADO` y `SOL_SUFICIENTE` en `mdp-playa-hoy/web/app.js`.

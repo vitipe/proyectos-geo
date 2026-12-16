@@ -103,6 +103,8 @@ con su fuente en `mdp-sombras/datos/alturas-fuentes.csv`).
 - SunCalc mide el azimut desde el sur hacia el oeste; la sombra apunta en esa
   dirección (ver `sol()` en `sombras.js`).
 - Viento: la dirección de Open-Meteo indica de dónde viene, no hacia dónde va.
+  En playa-hoy, el puntaje de viento promedia seis modelos (`MODELOS` en su `app.js`);
+  temperatura, nubes, lluvia y UV salen de la mezcla de Open-Meteo.
 - Mar del Plata en EPSG:32721 (UTM 21S). Guaminí se filtra en FAO GAUL por
   `"Guamin"` mientras no se cargue el asset del IGN.
 

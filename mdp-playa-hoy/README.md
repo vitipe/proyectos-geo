@@ -12,6 +12,15 @@ horario de cada una en el día.
    marea (`sea_level_height_msl`), cuando están disponibles. De la marea muestra
    si sube o baja y la hora aproximada de la próxima pleamar o bajamar.
    Avisa con lluvia probable, ráfagas fuertes y UV alto.
+
+   **Viento de seis modelos** (ECMWF, GFS, ICON, UKMO, Météo-France y GEM), en la
+   misma API. En Mar del Plata no suelen coincidir en cuándo rota el viento al mar
+   (brisa o entrada del sur), y la mezcla de Open-Meteo lo esconde. El puntaje de
+   viento es el promedio de los seis. Cada playa muestra en cuántos le llega viento
+   del mar, y un aviso mira las horas siguientes en la playa elegida: si la mayoría
+   rota el viento al mar o la sensación térmica cae 3° o más, dice a qué hora y qué
+   playas quedan más reparadas. Con `?fecha=2027-01-10&hora=17` la página abre en
+   ese día y hora.
 2. **Orientación de cada playa:** hacia dónde mira el mar, calculado con la línea
    de costa de OpenStreetMap. En OSM la costa se dibuja con el mar a la derecha,
    así que la normal derecha de los tramos cercanos apunta al mar. Si no hay
@@ -75,6 +84,7 @@ El modelo tiene tres números que solo se ajustan observando:
 | `PUNTOS_POR_KMH` | Cuánto castiga cada km/h de más | Si el ranking cambia demasiado por poco viento, bajalo |
 | `PESO_RAFAGAS` | Cuánto pesan las ráfagas frente al promedio | Días de ráfagas: ¿volaba la arena aunque el promedio fuera bajo? |
 | `CALOR_DESDE`, `KMH_POR_GRADO`, `CALOR_MAX_KMH` | Desde qué sensación térmica la brisa del mar se agradece, y cuánto | Días de calor: ¿la playa con brisa del mar era la mejor? |
+| `MOLESTA_PUNTOS` | Cuándo un modelo "trae viento del mar" a una playa | Si avisa de más, bajalo; si no avisó un día que te sacó el viento, subilo |
 | `SOL_SUFICIENTE` | % de arena al sol que alcanza para no restar | Si con media playa en sombra igual no encontrás lugar, subilo |
 
 Una forma ordenada: cada tarde de enero anotá en una nota a qué playa fuiste,
