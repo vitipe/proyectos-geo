@@ -21,7 +21,9 @@ horario de cada una en el día.
    - Del mar, de frente: se siente todo.
    - De costado: alrededor del 72%.
    - De tierra: alrededor del 45% (`F_TIERRA`), porque edificios y barranca frenan.
-   Con calor (sensación sobre `CALOR_DESDE`), se tolera más viento.
+   El viento que cuenta es el mayor entre el promedio y el 60 % de las ráfagas
+   (`PESO_RAFAGAS`). Con calor (sensación sobre `CALOR_DESDE`), se tolera más
+   viento si viene del mar, hasta `CALOR_MAX_KMH`: el viento de tierra no refresca.
 4. **Sol:** el porcentaje de playa en sombra de edificios y del muro de la
    costanera, con el mismo modelo, las mismas alturas y la misma calibración
    (`AJUSTES` en `../sombras/osm-mdp.js`) que el mapa de sombras. Mientras quede
@@ -71,7 +73,8 @@ El modelo tiene tres números que solo se ajustan observando:
 | `F_TIERRA` | Cuánto viento se siente cuando viene de tierra | Días con viento del oeste o noroeste: ¿la playa está tan tranquila como dice? |
 | `VIENTO_COMODO` | km/h que no molestan | Tu tolerancia: subilo si con 12 km/h estás bien |
 | `PUNTOS_POR_KMH` | Cuánto castiga cada km/h de más | Si el ranking cambia demasiado por poco viento, bajalo |
-| `CALOR_DESDE`, `KMH_POR_GRADO` | Desde qué sensación térmica el viento se agradece, y cuánto | Días de calor: ¿la playa ventosa era la mejor? |
+| `PESO_RAFAGAS` | Cuánto pesan las ráfagas frente al promedio | Días de ráfagas: ¿volaba la arena aunque el promedio fuera bajo? |
+| `CALOR_DESDE`, `KMH_POR_GRADO`, `CALOR_MAX_KMH` | Desde qué sensación térmica la brisa del mar se agradece, y cuánto | Días de calor: ¿la playa con brisa del mar era la mejor? |
 | `SOL_SUFICIENTE` | % de arena al sol que alcanza para no restar | Si con media playa en sombra igual no encontrás lugar, subilo |
 
 Una forma ordenada: cada tarde de enero anotá en una nota a qué playa fuiste,

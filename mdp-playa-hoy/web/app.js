@@ -14,8 +14,10 @@ const DATOS_SOMBRAS = "../sombras/data/";
 const F_TIERRA = 0.45;
 const VIENTO_COMODO = 8;      // km/h efectivos que no molestan
 const PUNTOS_POR_KMH = 3;     // cuánto resta cada km/h por encima de eso
-const CALOR_DESDE = 26;       // sensación térmica (°C) desde la que el viento se agradece
-const KMH_POR_GRADO = 1.5;    // cuánto sube VIENTO_COMODO por cada grado por encima de CALOR_DESDE
+const PESO_RAFAGAS = 0.6;     // el viento que cuenta es máx(promedio, PESO_RAFAGAS × ráfagas)
+const CALOR_DESDE = 26;       // sensación térmica (°C) desde la que la brisa del mar se agradece
+const KMH_POR_GRADO = 1.5;    // cuánto sube VIENTO_COMODO por grado sobre CALOR_DESDE, con viento del mar
+const CALOR_MAX_KMH = 6;      // tope de esa suba (el viento de tierra no refresca: no suma)
 const SOL_SUFICIENTE = 50;    // % de arena al sol que alcanza: con más, la sombra no resta
 // Avisos
 const UV_ALTO = 8;
@@ -113,8 +115,11 @@ function marea(mar, j) {
 
 function evaluar(playa, cond, sombra, prioridad) {
   const exp = S.exposicion(playa.rumboMar, cond.vientoDesde);
-  const efectivo = cond.viento * (F_TIERRA + (1 - F_TIERRA) * (1 + exp.coseno) / 2);
-  const comodo = VIENTO_COMODO + Math.max(0, cond.sensacion - CALOR_DESDE) * KMH_POR_GRADO;
+  const delMar = (1 + exp.coseno) / 2;   // 1 de frente desde el mar, 0 desde tierra
+  const sentido = Math.max(cond.viento, PESO_RAFAGAS * (cond.rafagas ?? 0));
+  const efectivo = sentido * (F_TIERRA + (1 - F_TIERRA) * delMar);
+  const calor = Math.min(CALOR_MAX_KMH, Math.max(0, cond.sensacion - CALOR_DESDE) * KMH_POR_GRADO);
+  const comodo = VIENTO_COMODO + calor * delMar;
   const puntosViento = Math.max(0, Math.min(100, 100 - Math.max(0, efectivo - comodo) * PUNTOS_POR_KMH));
   // Mientras quede SOL_SUFICIENTE % de arena al sol hay lugar: recién ahí la sombra empieza a restar
   const puntosSol = sombra === null ? 0 : Math.min(100, (100 * (100 - sombra)) / SOL_SUFICIENTE);
@@ -330,7 +335,8 @@ async function iniciar() {
     if (r.sombra !== null) {
       partes.push(r.sombra < 10 ? "sin sombra de edificios" : `${Math.round(r.sombra)}% de la playa en sombra`);
     }
-    if (cond.sensacion > CALOR_DESDE && r.exp.tipo !== "de tierra") partes.push("hace calor, así que la brisa se agradece");
+    if (cond.sensacion > CALOR_DESDE && r.exp.tipo !== "de tierra") partes.push("hace calor, así que la brisa del mar se agradece");
+    if (PESO_RAFAGAS * cond.rafagas > cond.viento) partes.push(`las ráfagas de ${Math.round(cond.rafagas)} km/h pesan más que el promedio`);
     if (cond.nubes >= 70) partes.push("cielo cubierto, así que la sombra pesa poco");
     const texto = partes.join("; ");
     return texto.charAt(0).toUpperCase() + texto.slice(1) + ".";
