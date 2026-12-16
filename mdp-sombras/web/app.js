@@ -86,7 +86,7 @@ async function iniciar() {
     const g = p.grilla;
     p.lienzo = Object.assign(document.createElement("canvas"), { width: g.nx, height: g.ny });
     const limites = [proy.aLatLon([g.x0, g.y0]), proy.aLatLon([g.x0 + g.nx * g.paso, g.y0 + g.ny * g.paso])];
-    p.arena = L.imageOverlay(p.lienzo.toDataURL(), limites, { pane: "arena", opacity: 0.85 }).addTo(capaArena);
+    p.arena = L.imageOverlay(p.lienzo.toDataURL(), limites, { pane: "arena", opacity: 0.95 }).addTo(capaArena);
   });
 
   mapa.createPane("sombras").style.zIndex = 390;
@@ -102,7 +102,7 @@ async function iniciar() {
   const capaPlayas = L.layerGroup().addTo(mapa);
   playas.forEach((p) => {
     p.capa = L.polygon(p.ll.map(([lon, lat]) => [lat, lon]), {
-      color: "#ffd23f", weight: 2, dashArray: "5 4", fillOpacity: 0.05,
+      color: "#ffd23f", weight: 3, dashArray: "6 4", fillOpacity: 0.05,
     }).addTo(capaPlayas);
     p.capa.on("click", (ev) => {
       elegirPlaya(p);
@@ -298,7 +298,7 @@ async function iniciar() {
 
   function elegirPlaya(p) {
     estado.playa = p;
-    playas.forEach((q) => q.capa.setStyle({ weight: q === p ? 4 : 2 }));
+    playas.forEach((q) => q.capa.setStyle({ weight: q === p ? 5 : 3 }));
     dibujarHora();
   }
 

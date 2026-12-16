@@ -43,10 +43,11 @@ const ETIQUETAS_FIJAS = 5;    // en el mapa, las primeras del ranking llevan el 
 const PUNTOS_CARDINALES = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO"];
 const cardinal = (g) => PUNTOS_CARDINALES[Math.round((((g % 360) + 360) % 360) / 22.5) % 16];
 const clase = (p) => (p >= 70 ? "bueno" : p >= 45 ? "regular" : "malo");
+// Colores vivos y borde del mismo color: sobre la foto satelital, un borde oscuro no se ve
 const COLOR_CLASE = {
-  bueno: { borde: "#3b6d11", relleno: "#97c459" },
-  regular: { borde: "#854f0b", relleno: "#ef9f27" },
-  malo: { borde: "#993c1d", relleno: "#f0997b" },
+  bueno: { borde: "#5ee02b", relleno: "#7cf04a" },
+  regular: { borde: "#ffab00", relleno: "#ffc233" },
+  malo: { borde: "#ff4d2e", relleno: "#ff7a5c" },
 };
 
 // --- Pronóstico -------------------------------------------------------------------
@@ -216,7 +217,7 @@ async function iniciar() {
   const capaSombras = L.layerGroup().addTo(mapa);
 
   playas.forEach((p) => {
-    p.capa = L.polygon(p.ll.map(([lon, lat]) => [lat, lon]), { weight: 2, fillOpacity: 0.55 }).addTo(mapa);
+    p.capa = L.polygon(p.ll.map(([lon, lat]) => [lat, lon]), { weight: 5, fillOpacity: 0.85 }).addTo(mapa);
     p.capa.on("click", () => { estado.elegida = p; dibujar(); });
   });
   mapa.fitBounds(L.featureGroup(playas.map((p) => p.capa)).getBounds(), { padding: [40, 40] });
@@ -351,7 +352,7 @@ async function iniciar() {
     res.forEach((r) => {
       const c = COLOR_CLASE[clase(r.puntaje)];
       r.playa.capa.setStyle({
-        color: c.borde, fillColor: c.relleno, weight: r.playa === estado.elegida ? 4 : 2,
+        color: c.borde, fillColor: c.relleno, weight: r.playa === estado.elegida ? 8 : 5,
       });
       r.playa.capa.unbindTooltip().bindTooltip(`${r.playa.etiqueta} · ${r.puntaje}`, {
         permanent: conEtiqueta.has(r.playa), direction: "right", className: "etiqueta-playa", offset: [8, 0],
