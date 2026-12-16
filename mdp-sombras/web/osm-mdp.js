@@ -23,6 +23,17 @@ out geom;`;
   const DIAS_CACHE = 30;
   const OFFSET_AR = -3;                   // Argentina, sin horario de verano
 
+  // Calibración compartida por las dos páginas (ver "Fase 3: calibrar" en el README de sombras).
+  // desnivel: metros entre la calle y la arena; también es el alto del muro de la costanera.
+  // alturaDefecto: metros para edificios sin altura en OSM, a mano ni por satélite.
+  const AJUSTES = { desnivel: 0, alturaDefecto: 6 };
+
+  // Playas sin nombre en OSM. Provisorios: lo mejor es ponerles nombre en OSM.
+  const NOMBRES_PLAYA = {
+    "way/1251478745": "Sur de Playa Grande",
+    "way/1338991102": "Este de Las Toscas",
+  };
+
   function leerLocal(clave, defecto) {
     try {
       const v = localStorage.getItem(clave);
@@ -61,10 +72,18 @@ out geom;`;
     return { osm, origen: "overpass" };
   }
 
+  async function leerJSON(url) {
+    const r = await fetch(url).catch(() => null);
+    return r && r.ok ? r.json().catch(() => ({})) : {};
+  }
+
+  // manual: pisos por id (alturas.json + correcciones de este navegador)
+  // satelite: metros por id, estimados con Open Buildings 2.5D (alturas-estimadas.json)
   async function cargarAlturas(base) {
-    const r = await fetch(`${base}alturas.json`).catch(() => null);
-    const archivo = r && r.ok ? await r.json() : {};
-    return { ...archivo, ...leerLocal(CLAVE_ALTURAS, {}) };
+    const [archivo, satelite] = await Promise.all([
+      leerJSON(`${base}alturas.json`), leerJSON(`${base}alturas-estimadas.json`),
+    ]);
+    return { manual: { ...archivo, ...leerLocal(CLAVE_ALTURAS, {}) }, satelite };
   }
 
   const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
@@ -77,7 +96,7 @@ out geom;`;
   const sumarDias = (fecha, n) => new Date(Date.parse(`${fecha}T12:00:00Z`) + n * 86400 * 1000).toISOString().slice(0, 10);
 
   raiz.OsmMdp = {
-    ZONA, CENTRO, CONSULTA, CLAVE_ALTURAS,
+    ZONA, CENTRO, CONSULTA, CLAVE_ALTURAS, AJUSTES, NOMBRES_PLAYA,
     leerLocal, guardarLocal, descargar, cargarOSM, cargarAlturas,
     hhmm, aMinutos, fechaHora, hoyISO, sumarDias,
   };

@@ -21,6 +21,7 @@
 
     <section class="controles">
       <div class="dias" id="dias" role="group" aria-label="Día"></div>
+      <p id="nota-dias" class="nota" hidden>A más de tres días, el viento pronosticado puede cambiar bastante.</p>
       <label for="hora">Hora <strong id="hora-valor"></strong></label>
       <input type="range" id="hora" min="480" max="1260" step="30">
     </section>
@@ -28,7 +29,7 @@
     <section>
       <div id="recomendacion" class="recomendacion"></div>
       <dl id="condiciones" class="condiciones"></dl>
-      <p id="alerta" class="aviso" hidden></p>
+      <div id="alertas"></div>
     </section>
 
     <section>
@@ -46,8 +47,9 @@
       <input type="range" id="prioridad" min="0" max="100" step="10" value="60">
       <div class="extremos"><span>Sol</span><span>Reparo del viento</span></div>
       <label class="check"><input type="checkbox" id="ver-sombras" checked> Ver sombras en el mapa</label>
-      <p class="nota">Pronóstico de Open-Meteo. Edificios, playas y línea de costa de OpenStreetMap,
-        con las alturas que cargaste en el mapa de sombras.</p>
+      <p class="nota">Pronóstico de Open-Meteo. La marea sale de un modelo, no de la tabla del puerto:
+        tomá la hora como aproximada. Edificios, playas y línea de costa de OpenStreetMap,
+        con las alturas del mapa de sombras.</p>
     </section>
   </aside>
 

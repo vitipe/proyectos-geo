@@ -13,7 +13,7 @@ APIs públicas que consultan las páginas.
 
 | Carpeta | Ruta en el sitio | Estado |
 |---|---|---|
-| `mdp-sombras/` | `/sombras/` | Funcional con snapshot real de OSM; faltan alturas (la mayoría usa la altura por defecto) |
+| `mdp-sombras/` | `/sombras/` | Funcional con snapshot real de OSM; alturas por satélite; faltan torres a mano |
 | `mdp-playa-hoy/` | `/playa-hoy/` | Funcional con el snapshot de sombras; constantes del modelo sin calibrar |
 | `mdp-costa/` | `/mdp/` | Pipeline escrito pero nunca corrido; `web/data` tiene datos sintéticos |
 | `guamini-agua/` | — | No se publica. Pipeline de Earth Engine nunca corrido; datos sintéticos. Queda de referencia para portar el histórico 1984– (ver abajo) |
@@ -65,10 +65,17 @@ Landsat de una fuente abierta (fase 5b del plan del monitor).
 `mdp-playa-hoy` no tiene datos ni geometría propios: carga
 `../sombras/osm-mdp.js`, `../sombras/sombras.js` y `../sombras/data/`. Si se
 cambia la API de `sombras.js` (`parsearOSM`, `altura`, `sol`, `sombraEdificio`,
-`orientacionPlaya`, `exposicion`…), hay que revisar las dos páginas.
+`orientacionPlaya`, `bordeTierra`, `sombraMuro`, `exposicion`…), hay que revisar
+las dos páginas.
 
 `osm-mdp.js` define la zona (Playa Grande a La Perla), la consulta a Overpass,
-la carga del snapshot y de las alturas, y helpers de fecha con UTC−3 fijo.
+la carga del snapshot y de las alturas, y helpers de fecha con UTC−3 fijo. También
+`AJUSTES` (desnivel calle–arena y altura por defecto, compartidos por las dos
+páginas) y `NOMBRES_PLAYA` (nombres para playas sin nombre en OSM).
+`cargarAlturas` devuelve `{ manual, satelite }`: pisos a mano y metros por satélite,
+que se pasan a `altura(tags, manual, alturaDefecto, hSatelite)`. En `alturas.json`,
+cada valor manual es un número de pisos o `{ "m": metros }` (alturas de internet,
+con su fuente en `mdp-sombras/datos/alturas-fuentes.csv`).
 
 ## Datos
 
@@ -83,7 +90,9 @@ la carga del snapshot y de las alturas, y helpers de fecha con UTC−3 fijo.
   edificios) traen el borde partido en varias vías: `unirAnillos` las encadena.
 - **Alturas:** `data/alturas.json` (pisos por id de OSM) se combina con las
   correcciones locales del navegador (`sombras-alturas`).
-- **Earth Engine:** `GEE_PROJECT` es un placeholder en los dos `config.py`.
+  `data/alturas-estimadas.json` (metros por id) sale de Open Buildings 2.5D con
+  `mdp-sombras/scripts/01_…js` y `02_…py`; solo se usa si no hay dato manual ni de OSM.
+- **Earth Engine:** el proyecto es `ee-victorcasbas` (no comercial, plan Community). Está en `mdp-sombras/config.py`; en `mdp-costa` y `guamini-agua`, `GEE_PROJECT` sigue siendo un placeholder.
   CoastSat se clona en `proyectos-geo/CoastSat/` (ignorado), no se instala con pip.
 
 ## Supuestos del dominio que no hay que romper
@@ -99,9 +108,13 @@ la carga del snapshot y de las alturas, y helpers de fecha con UTC−3 fijo.
 ## Pendientes conocidos
 
 - Alturas en sombras: casi ningún edificio de la primera línea de Playa Grande
-  y La Perla tiene altura en OSM. Victor las carga a mano y exporta `data/alturas.json`.
+  y La Perla tiene altura en OSM. La estimación por satélite ya está hecha
+  (diciembre de 2026, proyecto GEE `ee-victorcasbas`, venv `~/.venvs/gee`); faltan
+  las torres de `scripts/salida/revisar.csv` a mano (`data/alturas.json`). El paso
+  a paso para Victor está en `PASOS-VACACIONES.md`.
 - `mdp-costa/datos/tramos.geojson`: los polígonos son aproximados; hay que
   ajustarlos antes de descargar imágenes.
 - `CASBAS_LONLAT` y el nombre del dataset GHSL en `05_casbas_urbano.py`: verificar.
-- Calibrar en enero 2027: el desnivel calle–arena en sombras y `F_TIERRA`,
-  `VIENTO_COMODO` y `PUNTOS_POR_KMH` en `mdp-playa-hoy/web/app.js`.
+- Calibrar en enero 2027: el desnivel calle–arena (`AJUSTES` en `osm-mdp.js`) y
+  `F_TIERRA`, `VIENTO_COMODO`, `PUNTOS_POR_KMH`, `CALOR_DESDE`, `KMH_POR_GRADO` y
+  `SOL_SUFICIENTE` en `mdp-playa-hoy/web/app.js`.

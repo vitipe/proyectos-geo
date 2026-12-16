@@ -2,7 +2,7 @@
 // y la sombra de los edificios, y arma un ranking para la hora elegida.
 // Reutiliza los datos y la geometría de la página de sombras (../sombras/).
 
-const { CENTRO, ZONA, hhmm, aMinutos, fechaHora, hoyISO, sumarDias } = window.OsmMdp;
+const { CENTRO, ZONA, AJUSTES, NOMBRES_PLAYA, hhmm, aMinutos, fechaHora, hoyISO, sumarDias } = window.OsmMdp;
 const S = window.Sombras;
 const proy = S.proyeccion(CENTRO[0], CENTRO[1]);
 const $ = (id) => document.getElementById(id);
@@ -14,8 +14,17 @@ const DATOS_SOMBRAS = "../sombras/data/";
 const F_TIERRA = 0.45;
 const VIENTO_COMODO = 8;      // km/h efectivos que no molestan
 const PUNTOS_POR_KMH = 3;     // cuánto resta cada km/h por encima de eso
-const ALTURA_DEFECTO = 6;     // m para edificios sin dato (como en el mapa de sombras)
-const HORAS_GRAFICO = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
+const CALOR_DESDE = 26;       // sensación térmica (°C) desde la que el viento se agradece
+const KMH_POR_GRADO = 1.5;    // cuánto sube VIENTO_COMODO por cada grado por encima de CALOR_DESDE
+const SOL_SUFICIENTE = 50;    // % de arena al sol que alcanza: con más, la sombra no resta
+// Avisos
+const UV_ALTO = 8;
+const RAFAGAS_FUERTES = 45;   // km/h
+const LLUVIA_PROBABLE = 50;   // %
+const DIAS_PRONOSTICO = 7;
+const DIAS_CONFIABLES = 3;    // desde el cuarto día, el viento pronosticado cambia bastante
+const HORAS_GRAFICO = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
+const DIAS_SEMANA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 const COLORES_PLAYA = ["#185fa5", "#d85a30", "#1d9e75", "#7f77dd", "#ba7517", "#d4537e"];
 
 const PUNTOS_CARDINALES = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO"];
@@ -36,16 +45,19 @@ async function pedirJSON(url) {
 }
 
 async function cargarPronostico() {
-  const comun = { timezone: "America/Argentina/Buenos_Aires", forecast_days: 3 };
+  const comun = { timezone: "America/Argentina/Buenos_Aires", forecast_days: DIAS_PRONOSTICO };
   const tiempo = await pedirJSON("https://api.open-meteo.com/v1/forecast?" + new URLSearchParams({
     ...comun,
     latitude: CENTRO[0], longitude: CENTRO[1], wind_speed_unit: "kmh",
-    hourly: "temperature_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,precipitation_probability",
+    hourly: "temperature_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,precipitation_probability,uv_index",
   }));
   // El modelo marino necesita un punto en el agua: un poco al este de la costa
   const puntoMar = { latitude: CENTRO[0], longitude: ZONA.este + 0.03 };
   let mar = null;
-  for (const variables of ["wave_height,sea_surface_temperature", "wave_height"]) {
+  // sea_level_height_msl: nivel del mar con marea (modelo; Open-Meteo aclara que no sirve para navegar)
+  for (const variables of [
+    "wave_height,sea_surface_temperature,sea_level_height_msl", "wave_height,sea_surface_temperature", "wave_height",
+  ]) {
     try {
       mar = await pedirJSON("https://marine-api.open-meteo.com/v1/marine?" +
         new URLSearchParams({ ...comun, ...puntoMar, hourly: variables }));
@@ -71,9 +83,30 @@ function datosHora(pron, fecha, hora) {
     rafagas: t.wind_gusts_10m[i],
     nubes: t.cloud_cover[i],
     lluvia: t.precipitation_probability[i],
+    uv: t.uv_index?.[i] ?? null,
     olas: j >= 0 ? pron.mar.wave_height?.[j] : null,
     agua: j >= 0 ? pron.mar.sea_surface_temperature?.[j] ?? null : null,
+    marea: j >= 0 ? marea(pron.mar, j) : null,
   };
+}
+
+// Marea a partir de la serie horaria del nivel del mar: si sube o baja, y el próximo
+// extremo (pleamar o bajamar) con la hora afinada por una parábola entre tres horas.
+function marea(mar, j) {
+  const y = mar.sea_level_height_msl;
+  if (!y || y[j] == null || y[j - 1] == null || y[j + 1] == null) return null;
+  for (let i = j; i < y.length - 1; i++) {
+    const [a, b, c] = [y[i - 1], y[i], y[i + 1]];
+    if (a == null || b == null || c == null) break;
+    const alta = b > a && b >= c;
+    if (!alta && !(b < a && b <= c)) continue;
+    const curvatura = a - 2 * b + c;
+    const desplazamiento = curvatura ? Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / curvatura)) : 0;
+    const [fecha, hora] = mar.time[i].split("T");
+    const minutos = (Math.round((Number(hora.slice(0, 2)) + desplazamiento) * 60) + 1440) % 1440;
+    return { sube: y[j + 1] > y[j - 1], extremo: alta ? "pleamar" : "bajamar", hora: hhmm(minutos), fecha };
+  }
+  return { sube: y[j + 1] > y[j - 1], extremo: null };
 }
 
 // --- Modelo ----------------------------------------------------------------------
@@ -81,8 +114,10 @@ function datosHora(pron, fecha, hora) {
 function evaluar(playa, cond, sombra, prioridad) {
   const exp = S.exposicion(playa.rumboMar, cond.vientoDesde);
   const efectivo = cond.viento * (F_TIERRA + (1 - F_TIERRA) * (1 + exp.coseno) / 2);
-  const puntosViento = Math.max(0, Math.min(100, 100 - Math.max(0, efectivo - VIENTO_COMODO) * PUNTOS_POR_KMH));
-  const puntosSol = sombra === null ? 0 : 100 - sombra;
+  const comodo = VIENTO_COMODO + Math.max(0, cond.sensacion - CALOR_DESDE) * KMH_POR_GRADO;
+  const puntosViento = Math.max(0, Math.min(100, 100 - Math.max(0, efectivo - comodo) * PUNTOS_POR_KMH));
+  // Mientras quede SOL_SUFICIENTE % de arena al sol hay lugar: recién ahí la sombra empieza a restar
+  const puntosSol = sombra === null ? 0 : Math.min(100, (100 * (100 - sombra)) / SOL_SUFICIENTE);
   const w = prioridad / 100;
   const pesoSol = (1 - w) * (1 - (cond.nubes ?? 0) / 100);   // con cielo cubierto la sombra importa menos
   const puntaje = (w + pesoSol) > 0 ? (w * puntosViento + pesoSol * puntosSol) / (w + pesoSol) : puntosViento;
@@ -103,15 +138,16 @@ async function iniciar() {
   const costasXY = costas.map((c) => c.ll.map(proy.aXY));
   edificios.forEach((e) => {
     e.xy = e.ll.map(proy.aXY);
-    e.h = S.altura(e.tags, alturas[e.id], ALTURA_DEFECTO).h;
+    e.h = S.altura(e.tags, alturas.manual[e.id], AJUSTES.alturaDefecto, alturas.satelite[e.id]).h;
   });
   playas.forEach((p, i) => {
     p.xy = p.ll.map(proy.aXY);
     p.puntos = S.muestrear(p.xy, 1500);
-    p.etiqueta = p.nombre || `Playa ${i + 1}`;
+    p.etiqueta = p.nombre || NOMBRES_PLAYA[p.id] || `Playa ${i + 1}`;
     const o = S.orientacionPlaya(p.xy, costasXY);
     p.rumboMar = o.rumbo;
     p.fuenteRumbo = o.fuente;
+    p.borde = S.bordeTierra(p.xy, p.rumboMar);   // muro de la costanera
     p.color = COLORES_PLAYA[i % COLORES_PLAYA.length];
   });
   avisar(`${playas.length} playas · pronóstico actualizado ${new Date().toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Argentina/Buenos_Aires" })}`);
@@ -143,18 +179,18 @@ async function iniciar() {
   controlViento.onAdd = () => L.DomUtil.create("div", "viento");
   controlViento.addTo(mapa);
 
-  // --- Estado
+  // --- Estado: arranca en la próxima media hora; de noche, mañana a las 11
   const ahora = aMinutos(new Date());
   const estado = {
     fecha: hoyISO(),
-    minutos: ahora < 18 * 60 ? 18 * 60 : Math.min(Math.ceil(ahora / 30) * 30, 21 * 60),
+    minutos: Math.min(Math.max(Math.ceil(ahora / 30) * 30, 8 * 60), 21 * 60),
     prioridad: 60,
     elegida: null,
     verSombras: true,
   };
   if (ahora > 21 * 60) {
     estado.fecha = sumarDias(estado.fecha, 1);
-    estado.minutos = 18 * 60;
+    estado.minutos = 11 * 60;
   }
 
   // Sombra por playa, con caché por fecha y minuto
@@ -166,7 +202,10 @@ async function iniciar() {
     let poligonos = null;
     let porPlaya = playas.map(() => null);
     if (s.altura > 0) {
-      poligonos = edificios.map((e) => S.sombraEdificio(e.xy, e.h, s, 0)).filter(Boolean);
+      poligonos = edificios.map((e) => S.sombraEdificio(e.xy, e.h, s, AJUSTES.desnivel)).filter(Boolean);
+      if (AJUSTES.desnivel > 0) {
+        playas.forEach((p) => p.borde.forEach((t) => poligonos.push(S.sombraMuro(t, AJUSTES.desnivel, s))));
+      }
       const indice = S.indexar(poligonos);
       porPlaya = playas.map((p) => S.porcentajeSombra(p.puntos, indice));
     }
@@ -186,9 +225,15 @@ async function iniciar() {
   // --- Dibujo
   function dibujarDias() {
     const hoy = hoyISO();
-    const opciones = [["Hoy", hoy], ["Mañana", sumarDias(hoy, 1)], ["Pasado", sumarDias(hoy, 2)]];
+    const opciones = Array.from({ length: DIAS_PRONOSTICO }, (_, n) => {
+      const f = sumarDias(hoy, n);
+      const d = new Date(`${f}T12:00:00Z`);
+      return [n === 0 ? "Hoy" : n === 1 ? "Mañana" : `${DIAS_SEMANA[d.getUTCDay()]} ${d.getUTCDate()}`, f, n];
+    });
     $("dias").innerHTML = opciones.map(([t, f]) =>
       `<button type="button" data-f="${f}" aria-pressed="${f === estado.fecha}">${t}</button>`).join("");
+    const lejos = opciones.find(([, f]) => f === estado.fecha)?.[2] >= DIAS_CONFIABLES;
+    $("nota-dias").hidden = !lejos;
     $("dias").querySelectorAll("button").forEach((b) => (b.onclick = () => {
       estado.fecha = b.dataset.f;
       dibujarDias();
@@ -205,13 +250,17 @@ async function iniciar() {
       return;
     }
     const { cond, res, poligonos, s } = ev;
-    const orden = res.slice().sort((a, b) => b.puntaje - a.puntaje);
+    // A igual puntaje (pasa en días buenos), gana la de menos viento y después la de menos sombra
+    const orden = res.slice().sort((a, b) =>
+      b.puntaje - a.puntaje || a.efectivo - b.efectivo || (a.sombra ?? 100) - (b.sombra ?? 100));
     const mejor = orden[0];
+    const empatadas = orden.filter((r) => r.puntaje === mejor.puntaje).length - 1;
     if (!estado.elegida) estado.elegida = mejor.playa;
 
     const sinSol = s.altura <= 0;
     $("recomendacion").innerHTML = `
-      <p class="titulo">${sinSol ? "Ya no hay sol a esa hora" : "Mejor opción"}</p>
+      <p class="titulo">${sinSol ? "Ya no hay sol a esa hora" : "Mejor opción"}${
+        empatadas ? ` · empatada con ${empatadas} más, todas andan bien` : ""}</p>
       <p class="playa">${mejor.playa.etiqueta}</p>
       <p class="porque">${razon(mejor, cond)}</p>`;
 
@@ -220,10 +269,15 @@ async function iniciar() {
       `<dt>Temperatura</dt><dd>${Math.round(cond.temp)}° (sensación ${Math.round(cond.sensacion)}°)</dd>` +
       `<dt>Nubes</dt><dd>${cond.nubes}%</dd>` +
       (cond.olas !== null && cond.olas !== undefined ? `<dt>Olas</dt><dd>${cond.olas.toFixed(1)} m</dd>` : "") +
-      (cond.agua !== null && cond.agua !== undefined ? `<dt>Agua</dt><dd>${Math.round(cond.agua)}°</dd>` : "");
-    const alerta = cond.lluvia >= 50 ? `${cond.lluvia}% de probabilidad de lluvia a esa hora.` : "";
-    $("alerta").hidden = !alerta;
-    $("alerta").textContent = alerta;
+      (cond.agua !== null && cond.agua !== undefined ? `<dt>Agua</dt><dd>${Math.round(cond.agua)}°</dd>` : "") +
+      (cond.uv !== null && !sinSol ? `<dt>UV</dt><dd>${Math.round(cond.uv)}${cond.uv >= UV_ALTO ? " (muy alto)" : ""}</dd>` : "") +
+      (cond.marea ? `<dt>Marea</dt><dd>${textoMarea(cond.marea)}</dd>` : "");
+    const alertas = [
+      cond.lluvia >= LLUVIA_PROBABLE && `${cond.lluvia}% de probabilidad de lluvia a esa hora.`,
+      cond.rafagas >= RAFAGAS_FUERTES && `Ráfagas de ${Math.round(cond.rafagas)} km/h: ojo con las sombrillas.`,
+      !sinSol && cond.uv >= UV_ALTO && `UV ${Math.round(cond.uv)}: protector y sombrilla.`,
+    ].filter(Boolean);
+    $("alertas").innerHTML = alertas.map((t) => `<p class="aviso">${t}</p>`).join("");
 
     $("ranking").innerHTML = orden.map((r) => `
       <li data-id="${r.playa.id}" class="${r.playa === estado.elegida ? "activa" : ""}">
@@ -261,6 +315,13 @@ async function iniciar() {
     actualizarMarcaGrafico();
   }
 
+  function textoMarea(m) {
+    const tendencia = m.sube ? "subiendo" : "bajando";
+    if (!m.extremo) return tendencia;
+    const dia = m.fecha === estado.fecha ? "" : " (al día siguiente)";
+    return `${tendencia}, ${m.extremo} ~${m.hora}${dia}`;
+  }
+
   function razon(r, cond) {
     const partes = [];
     if (r.exp.tipo === "de tierra") partes.push(`el viento del ${cardinal(cond.vientoDesde)} le llega desde tierra, queda más reparada`);
@@ -269,6 +330,7 @@ async function iniciar() {
     if (r.sombra !== null) {
       partes.push(r.sombra < 10 ? "sin sombra de edificios" : `${Math.round(r.sombra)}% de la playa en sombra`);
     }
+    if (cond.sensacion > CALOR_DESDE && r.exp.tipo !== "de tierra") partes.push("hace calor, así que la brisa se agradece");
     if (cond.nubes >= 70) partes.push("cielo cubierto, así que la sombra pesa poco");
     const texto = partes.join("; ");
     return texto.charAt(0).toUpperCase() + texto.slice(1) + ".";

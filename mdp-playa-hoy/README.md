@@ -6,9 +6,12 @@ horario de cada una en el día.
 
 ## Cómo funciona
 
-1. **Pronóstico:** Open-Meteo, por hora, para tres días: viento (velocidad,
-   dirección y ráfagas), temperatura, nubes y probabilidad de lluvia. Del modelo
-   marino, altura de olas y temperatura del agua cuando están disponibles.
+1. **Pronóstico:** Open-Meteo, por hora, para siete días: viento (velocidad,
+   dirección y ráfagas), temperatura, nubes, probabilidad de lluvia e índice UV.
+   Del modelo marino, altura de olas, temperatura del agua y nivel del mar con
+   marea (`sea_level_height_msl`), cuando están disponibles. De la marea muestra
+   si sube o baja y la hora aproximada de la próxima pleamar o bajamar.
+   Avisa con lluvia probable, ráfagas fuertes y UV alto.
 2. **Orientación de cada playa:** hacia dónde mira el mar, calculado con la línea
    de costa de OpenStreetMap. En OSM la costa se dibuja con el mar a la derecha,
    así que la normal derecha de los tramos cercanos apunta al mar. Si no hay
@@ -18,8 +21,11 @@ horario de cada una en el día.
    - Del mar, de frente: se siente todo.
    - De costado: alrededor del 72%.
    - De tierra: alrededor del 45% (`F_TIERRA`), porque edificios y barranca frenan.
-4. **Sol:** el porcentaje de playa en sombra de edificios, con el mismo modelo
-   y las mismas alturas que el mapa de sombras.
+   Con calor (sensación sobre `CALOR_DESDE`), se tolera más viento.
+4. **Sol:** el porcentaje de playa en sombra de edificios y del muro de la
+   costanera, con el mismo modelo, las mismas alturas y la misma calibración
+   (`AJUSTES` en `../sombras/osm-mdp.js`) que el mapa de sombras. Mientras quede
+   `SOL_SUFICIENTE` % de la arena al sol, la sombra no resta.
 5. **Puntaje (0–100):** combina el reparo del viento y el sol, con el peso que
    elijas en "Qué te importa más". Con el cielo cubierto, la sombra pesa menos.
 
@@ -65,6 +71,8 @@ El modelo tiene tres números que solo se ajustan observando:
 | `F_TIERRA` | Cuánto viento se siente cuando viene de tierra | Días con viento del oeste o noroeste: ¿la playa está tan tranquila como dice? |
 | `VIENTO_COMODO` | km/h que no molestan | Tu tolerancia: subilo si con 12 km/h estás bien |
 | `PUNTOS_POR_KMH` | Cuánto castiga cada km/h de más | Si el ranking cambia demasiado por poco viento, bajalo |
+| `CALOR_DESDE`, `KMH_POR_GRADO` | Desde qué sensación térmica el viento se agradece, y cuánto | Días de calor: ¿la playa ventosa era la mejor? |
+| `SOL_SUFICIENTE` | % de arena al sol que alcanza para no restar | Si con media playa en sombra igual no encontrás lugar, subilo |
 
 Una forma ordenada: cada tarde de enero anotá en una nota a qué playa fuiste,
 la hora y un puntaje tuyo del 1 al 5. A fin de mes comparás con lo que decía la
@@ -75,7 +83,6 @@ página y ajustás los tres números.
 - **Viento por playa:** las escolleras y espigones generan reparos locales que
   la orientación general no capta. Una tabla de correcciones por playa
   (por ejemplo, "Bristol con viento del sur: −20%") sale directo de tus notas de enero.
-- **Temporales:** avisar cuando las ráfagas superan cierto umbral.
 - **Notificación:** una GitHub Action que a las 16:30 calcule la mejor playa de
   la tarde y te mande un mensaje.
 
@@ -86,3 +93,6 @@ página y ajustás los tres números.
 - El pronóstico tiene la resolución del modelo de Open-Meteo, del orden de kilómetros.
 - La temperatura del agua no está disponible en todos los puntos; si no viene,
   no se muestra.
+- La marea sale de un modelo global, no de la tabla del puerto: la primera
+  semana conviene compararla con la tabla del SHN para Mar del Plata.
+- A más de tres días, el viento pronosticado cambia bastante; la página lo avisa.

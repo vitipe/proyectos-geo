@@ -72,8 +72,11 @@
     return { edificios, playas, costas };
   }
 
-  function altura(tags, pisosManual, alturaDefecto) {
-    if (pisosManual) return { h: pisosManual * PISO_M, fuente: "manual" };
+  // Prioridad: cargada a mano > OSM > estimada por satélite (metros) > por defecto.
+  // La manual es un número de pisos, o { m: metros } cuando hay una fuente con la altura real.
+  function altura(tags, manual, alturaDefecto, hSatelite) {
+    if (manual && manual.m > 0) return { h: manual.m, fuente: "manual" };
+    if (manual > 0) return { h: manual * PISO_M, fuente: "manual" };
     const h = parseFloat(tags.height);
     if (h > 0) return { h, fuente: "osm" };
     const n = parseFloat(tags["building:levels"]);
@@ -81,6 +84,7 @@
       const techo = parseFloat(tags["roof:levels"]) || 0;
       return { h: (n + techo) * PISO_M, fuente: "osm" };
     }
+    if (hSatelite > 0) return { h: hSatelite, fuente: "satelite" };
     return { h: alturaDefecto, fuente: "estimada" };
   }
 
@@ -204,6 +208,7 @@
   }
 
   // Para cada edificio: ¿su sombra llegaría a algún punto de playa si midiera hPrueba?
+  // hPrueba: un número para todos o un arreglo con la altura a probar para cada edificio.
   // soles: posiciones del sol a probar. Con el sol más bajo que altMin se usa altMin:
   // cubre la dirección del atardecer sin sombras que crucen media ciudad.
   function puedenSombrear(edificiosXY, puntos, soles, hPrueba, altMin) {
@@ -224,9 +229,10 @@
       }
       return false;
     };
-    return edificiosXY.map((xy) =>
-      soles.some((s) => toca(sombraEdificio(xy, hPrueba, { ...s, altura: Math.max(s.altura, altMin) }, 0)))
-    );
+    return edificiosXY.map((xy, i) => {
+      const h = Array.isArray(hPrueba) ? hPrueba[i] : hPrueba;
+      return soles.some((s) => toca(sombraEdificio(xy, h, { ...s, altura: Math.max(s.altura, altMin) }, 0)));
+    });
   }
 
 
@@ -280,6 +286,43 @@
     return { rumbo: rumbo(px, py), fuente: "estimada" };
   }
 
+  // --- Muro de la costanera ---------------------------------------------------
+  // La arena está más baja que la calle: el borde de tierra de la playa funciona
+  // como un muro de altura = desnivel, que también da sombra.
+
+  // Tramos [a, b] del borde de la playa que dan hacia tierra: su normal hacia
+  // afuera apunta en contra del mar (rumboMar, en grados desde el norte).
+  function bordeTierra(playaXY, rumboMar, umbral = -0.3) {
+    const pts = sinCierre(playaXY);
+    let doble = 0;   // área con signo × 2: positiva si el anillo va antihorario
+    for (let i = 0; i < pts.length; i++) {
+      const [x0, y0] = pts[i], [x1, y1] = pts[(i + 1) % pts.length];
+      doble += x0 * y1 - x1 * y0;
+    }
+    const signo = doble > 0 ? 1 : -1;
+    const mx = Math.sin((rumboMar * Math.PI) / 180), my = Math.cos((rumboMar * Math.PI) / 180);
+    const tramos = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const largo = Math.hypot(dx, dy);
+      if (!largo) continue;
+      // normal hacia afuera: a la derecha del sentido si el anillo es antihorario
+      const nx = (signo * dy) / largo, ny = (-signo * dx) / largo;
+      if (nx * mx + ny * my < umbral) tramos.push([a, b]);
+    }
+    return tramos;
+  }
+
+  // Sombra de un muro de altura `alto` parado sobre el tramo [a, b]
+  function sombraMuro([a, b], alto, s) {
+    if (s.altura <= 0 || alto <= 0) return null;
+    const largo = Math.min(alto / Math.tan(s.altura), SOMBRA_MAX_M);
+    const dx = Math.sin(s.rumboSombra) * largo;
+    const dy = Math.cos(s.rumboSombra) * largo;
+    return [a, b, [b[0] + dx, b[1] + dy], [a[0] + dx, a[1] + dy]];
+  }
+
   // Cuánto le pega el viento a una playa según de dónde viene.
   // vientoDesde: dirección meteorológica (de dónde sopla), en grados.
   function exposicion(rumboMar, vientoDesde) {
@@ -292,7 +335,7 @@
   const api = {
     PISO_M, proyeccion, parsearOSM, altura, sol, envolvente, sombraEdificio,
     dentro, grillaPlaya, muestrear, indexar, enSombra, porcentajeSombra, puedenSombrear,
-    centroide, orientacionPlaya, exposicion,
+    centroide, orientacionPlaya, bordeTierra, sombraMuro, exposicion,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Sombras = api;

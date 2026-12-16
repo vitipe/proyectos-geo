@@ -1,4 +1,6 @@
-.dias { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 14px; }
+.dias { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 14px; }
+#nota-dias { margin: -6px 0 12px; }
+#alertas .aviso { margin-top: 8px; }
 .dias button { padding: 8px 6px; font-size: 13px; }
 .dias button[aria-pressed="true"] { border-color: var(--acento); color: var(--acento); font-weight: 600; }
 

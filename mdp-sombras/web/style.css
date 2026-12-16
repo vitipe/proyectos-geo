@@ -14,6 +14,7 @@
 .leyenda-edificios i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -2px; }
 .e-osm { background: #f1efe8; border: 1px solid #888780; }
 .e-manual { background: #b5d4f4; border: 1px solid #185fa5; }
+.e-satelite { background: #9fe1cb; border: 1px solid #0f6e56; }
 .e-estimada { background: #fac775; border: 1px solid #ba7517; }
 .e-lejos { background: transparent; border: 1px solid #a8a69e; }
 .leyenda-arena { margin: 0 0 12px; }

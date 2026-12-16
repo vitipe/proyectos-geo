@@ -1,15 +1,19 @@
 // Simulador de sombras de edificios sobre las playas de Playa Grande a La Perla.
 // Datos y utilidades compartidas en osm-mdp.js; geometría en sombras.js.
 
-const { ZONA, CENTRO, CLAVE_ALTURAS, guardarLocal, descargar, hhmm, aMinutos, fechaHora, hoyISO } = window.OsmMdp;
+const {
+  ZONA, CENTRO, CLAVE_ALTURAS, AJUSTES, NOMBRES_PLAYA, guardarLocal, descargar, hhmm, aMinutos, fechaHora, hoyISO,
+} = window.OsmMdp;
 const COLOR_FUENTE = {
   osm: { borde: "#888780", relleno: "#f1efe8", opacidad: 0.85 },
   manual: { borde: "#185fa5", relleno: "#b5d4f4", opacidad: 0.85 },
+  satelite: { borde: "#0f6e56", relleno: "#9fe1cb", opacidad: 0.85 },
   estimada: { borde: "#ba7517", relleno: "#fac775", opacidad: 0.85 },
   lejos: { borde: "#a8a69e", relleno: "#d3d1c7", opacidad: 0.15 },   // sin dato, pero no llega a la playa
 };
-// Un edificio "importa" si, con esta altura, su sombra llegaría a la playa
-// alguna tarde de verano con el sol a esta altura o más.
+// Un edificio "importa" si su sombra llegaría a la playa alguna tarde de verano con el
+// sol a esta altura o más, midiendo lo que se sabe de él (OSM, a mano, satélite) o
+// estos pisos, lo que sea mayor: una torre alta a unas cuadras también cuenta.
 const PRUEBA = { pisos: 10, solMinimo: 15, dias: ["12-21", "01-20", "02-28"] };
 // Hora a la que cada punto de arena pierde el sol: oscuro = sombra temprano, claro = sol hasta la puesta
 const RAMPA_SOL = ["#5a3208", "#9a5a0a", "#d08f0c", "#f2bd22", "#ffe066"];
@@ -30,7 +34,8 @@ async function iniciar() {
   const [{ osm, origen }, alturas] = await Promise.all([
     window.OsmMdp.cargarOSM("data/", avisar), window.OsmMdp.cargarAlturas("data/"),
   ]);
-  const { edificios, playas } = S.parsearOSM(osm);
+  const { edificios, playas, costas } = S.parsearOSM(osm);
+  const costasXY = costas.map((c) => c.ll.map(proy.aXY));
   $("estado").textContent = `${edificios.length} edificios y ${playas.length} playas de OpenStreetMap` +
     (origen === "overpass" ? " (descargados ahora)" : "");
   if (origen !== "snapshot") {
@@ -43,7 +48,9 @@ async function iniciar() {
     p.xy = p.ll.map(proy.aXY);
     p.grilla = S.grillaPlaya(p.xy);
     p.puntos = p.grilla.puntos;
-    p.etiqueta = p.nombre || `Playa ${i + 1}`;
+    p.etiqueta = p.nombre || NOMBRES_PLAYA[p.id] || `Playa ${i + 1}`;
+    // Borde de tierra de la playa: el muro de la costanera, que da sombra si hay desnivel
+    p.borde = S.bordeTierra(p.xy, S.orientacionPlaya(p.xy, costasXY).rumbo);
   });
   playas.sort((a, b) => b.puntos.length - a.puntos.length);
 
@@ -55,8 +62,10 @@ async function iniciar() {
     const puesta = aMinutos(SunCalc.getTimes(fechaHora(fecha, 12 * 60), CENTRO[0], CENTRO[1]).sunset);
     for (let m = 14 * 60; m < puesta; m += 20) soles.push(S.sol(SunCalc, fechaHora(fecha, m), CENTRO[0], CENTRO[1]));
   }
+  const hPrueba = edificios.map((e) =>
+    Math.max(PRUEBA.pisos * S.PISO_M, S.altura(e.tags, alturas.manual[e.id], 0, alturas.satelite[e.id]).h));
   const importan = S.puedenSombrear(edificios.map((e) => e.xy), playas.flatMap((p) => p.puntos), soles,
-    PRUEBA.pisos * S.PISO_M, (PRUEBA.solMinimo * Math.PI) / 180);
+    hPrueba, (PRUEBA.solMinimo * Math.PI) / 180);
   edificios.forEach((e, i) => (e.importa = importan[i]));
 
   // --- Mapa
@@ -113,32 +122,38 @@ async function iniciar() {
   const estado = {
     fecha: hoyISO(),
     minutos: 18 * 60,
-    desnivel: 0,
-    defecto: 6,
+    desnivel: AJUSTES.desnivel,
+    defecto: AJUSTES.alturaDefecto,
     playa: playas[0] || null,
   };
   $("fecha").value = estado.fecha;
   $("hora").value = estado.minutos;
+  $("desnivel").value = estado.desnivel;
+  $("defecto").value = estado.defecto;
 
   function actualizarAlturas() {
-    let conDato = 0;
+    const cuenta = { dato: 0, satelite: 0, sin: 0 };
     edificios.forEach((e) => {
-      const a = S.altura(e.tags, alturas[e.id], estado.defecto);
+      const a = S.altura(e.tags, alturas.manual[e.id], estado.defecto, alturas.satelite[e.id]);
       e.h = a.h;
       e.fuente = a.fuente;
       const c = COLOR_FUENTE[a.fuente === "estimada" && !e.importa ? "lejos" : a.fuente];
       e.capa.setStyle({ color: c.borde, fillColor: c.relleno, fillOpacity: c.opacidad });
-      if (e.importa && a.fuente !== "estimada") conDato++;
+      if (e.importa) cuenta[{ estimada: "sin", satelite: "satelite" }[a.fuente] || "dato"]++;
     });
     const total = importan.filter(Boolean).length;
-    $("progreso").textContent = `${conDato} de ${total} edificios que pueden dar sombra a la playa tienen altura.` +
-      (total > conDato ? ` Faltan ${total - conDato}, en ámbar.` : "");
+    $("progreso").textContent = `De los ${total} edificios que pueden dar sombra a la playa, ${cuenta.dato} tienen altura de OSM ` +
+      `o cargada por vos` + (cuenta.satelite ? `, ${cuenta.satelite} estimada por satélite (en verde)` : "") +
+      (cuenta.sin ? ` y a ${cuenta.sin} les falta (en ámbar).` : ".");
   }
 
   function sombrasEn(min) {
     const s = S.sol(SunCalc, fechaHora(estado.fecha, min), CENTRO[0], CENTRO[1]);
     if (s.altura <= 0) return { s, poligonos: null };
     const poligonos = edificios.map((e) => S.sombraEdificio(e.xy, e.h, s, estado.desnivel)).filter(Boolean);
+    if (estado.desnivel > 0) {
+      playas.forEach((p) => p.borde.forEach((t) => poligonos.push(S.sombraMuro(t, estado.desnivel, s))));
+    }
     return { s, poligonos };
   }
 
@@ -212,7 +227,7 @@ async function iniciar() {
 
   function textoSol(min) {
     if (min <= curva.horas[0]) return `Acá ya hay sombra a las ${hhmm(curva.horas[0])}.`;
-    if (min > estado.puesta) return `Acá hay sol hasta la puesta (${hhmm(estado.puesta)}).`;
+    if (min >= estado.puesta) return `Acá hay sol hasta la puesta (${hhmm(estado.puesta)}).`;
     return `Acá el sol se va cerca de las ${hhmm(min)}.`;
   }
 
@@ -288,15 +303,19 @@ async function iniciar() {
   }
 
   function editarEdificio(e) {
-    const pisos = alturas[e.id] || "";
-    const texto = { osm: "dato de OSM", manual: "cargada por vos", estimada: "sin dato, estimada" }[e.fuente];
+    const manual = alturas.manual[e.id];
+    const pisos = typeof manual === "number" ? manual : "";
+    const texto = {
+      osm: "dato de OSM", manual: typeof manual === "object" ? "de internet, ver datos/alturas-fuentes.csv" : "cargada por vos",
+      satelite: "estimada por satélite", estimada: "sin dato, por defecto",
+    }[e.fuente];
     const html = `
       <div class="popup">
         <strong>${e.tags.name || e.id}</strong><br>
         Altura: ${Math.round(e.h)} m (${texto})<br>
         <label>Pisos <input type="number" min="1" max="60" value="${pisos}" style="width:64px"></label>
         <button type="button" class="ok">Guardar</button>
-        ${alturas[e.id] ? '<button type="button" class="borrar">Quitar</button>' : ""}
+        ${alturas.manual[e.id] ? '<button type="button" class="borrar">Quitar</button>' : ""}
       </div>`;
     const centro = e.capa.getBounds().getCenter();
     const pop = L.popup().setLatLng(centro).setContent(html).openOn(mapa);
@@ -304,16 +323,16 @@ async function iniciar() {
     el.querySelector(".ok").onclick = () => {
       const n = parseInt(el.querySelector("input").value, 10);
       if (n > 0) {
-        alturas[e.id] = n;
+        alturas.manual[e.id] = n;
         guardarAlturas();
       }
     };
     const borrar = el.querySelector(".borrar");
-    if (borrar) borrar.onclick = () => { delete alturas[e.id]; guardarAlturas(); };
+    if (borrar) borrar.onclick = () => { delete alturas.manual[e.id]; guardarAlturas(); };
   }
 
   function guardarAlturas() {
-    guardarLocal(CLAVE_ALTURAS, alturas);
+    guardarLocal(CLAVE_ALTURAS, alturas.manual);
     mapa.closePopup();
     recalcularTodo();
   }
@@ -361,7 +380,7 @@ async function iniciar() {
   ponerValor("desnivel", "m");
   ponerValor("defecto", "m");
   $("rampa").style.background = `linear-gradient(to right, ${RAMPA_SOL.join(", ")})`;
-  $("exportar-alturas").addEventListener("click", () => descargar("alturas.json", alturas));
+  $("exportar-alturas").addEventListener("click", () => descargar("alturas.json", alturas.manual));
 
   recalcularTodo();
   if (estado.playa) elegirPlaya(estado.playa);

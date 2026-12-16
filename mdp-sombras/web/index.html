@@ -47,17 +47,20 @@
       <h2>Ajustes</h2>
       <label for="desnivel">Desnivel entre la calle y la arena <strong id="desnivel-valor"></strong></label>
       <input type="range" id="desnivel" min="0" max="15" step="0.5" value="0">
+      <p class="nota">También es el alto del muro de la costanera: con desnivel, el borde de tierra de la playa da sombra.</p>
       <label for="defecto">Altura de edificios sin dato <strong id="defecto-valor"></strong></label>
       <input type="range" id="defecto" min="3" max="30" step="1" value="6">
       <div class="leyenda-edificios">
         <span><i class="e-osm"></i> Altura de OSM</span>
         <span><i class="e-manual"></i> Cargada por vos</span>
+        <span><i class="e-satelite"></i> Estimada por satélite</span>
         <span><i class="e-estimada"></i> Sin dato, puede dar sombra a la playa</span>
         <span><i class="e-lejos"></i> Sin dato, no llega a la playa</span>
       </div>
       <p id="progreso" class="dato"></p>
       <p class="nota">Tocá un edificio para corregir sus pisos. Conviene empezar por los ámbar: si midieran
-        10 pisos, su sombra llegaría a la arena alguna tarde de verano. Las correcciones se guardan en este navegador.</p>
+        10 pisos, su sombra llegaría a la arena alguna tarde de verano. Después, las torres en verde:
+        la estimación por satélite puede quedarse corta en las más altas. Las correcciones se guardan en este navegador.</p>
       <div class="fila">
         <button type="button" id="exportar-alturas">Exportar alturas</button>
         <button type="button" id="guardar-osm" hidden>Guardar datos OSM</button>
