@@ -41,16 +41,16 @@ Ya está configurado y corrido. Tu proyecto de Earth Engine es `ee-victorcasbas`
 en esta Mac y Python con `earthengine-api` está en `~/.venvs/gee`.
 
 Resultado (`mdp-sombras/web/data/alturas-estimadas.json`):
-- Los 1.144 edificios tienen altura estimada. En la página quedan 205 con altura de
-  OSM y 939 con altura satelital. Ya ninguno usa la altura por defecto.
-- 318 dan bajos y quedan en 3 m: casillas y carpas de balneario, toldos, casas.
+- Todos los edificios tienen altura estimada (3.030 desde que se amplió la zona a
+  Constitución y al Faro). Ninguno usa la altura por defecto.
+- 970 dan bajos y quedan en 3 m: casillas y carpas de balneario, toldos, casas.
   Antes la página les ponía 6 m y exageraba su sombra sobre la arena.
 - Validado contra los 205 que tienen altura en OSM, el error medio es de 7 m (unos
   2 pisos). En las torres de 30 a 60 m, también 7 m. **Las de más de 60 m quedan
   cortas**, unos 28 m en promedio.
 - La regla quedó en máx(mediana, 0,8 × percentil 90) de los píxeles de cada planta.
   Las pruebas y los números están en `mdp-sombras/config.py`.
-- **61 torres para revisar a mano**, a menos de 400 m de la arena. Están en
+- **83 torres para revisar a mano**, a menos de 400 m de la arena. Están en
   `/Users/vhpenas/dev/proyectos-geo/mdp-sombras/scripts/salida/revisar.csv` (se abre
   con Numbers o Excel) y vienen ordenadas de la más cercana a la arena a la más
   lejana. Tienen nombre, ubicación, la altura estimada, los pisos que sugiere el
@@ -106,24 +106,25 @@ los pisos que dice cada una. A mí el sitio me bloquea.
 **Qué pasarme:** avisame que está `alturas.json` en su lugar y lo commiteo junto
 con `alturas-estimadas.json`.
 
-### 4. Nombres de dos playas (2 minutos)
+### 4. Nombres de las playas sin nombre (5 minutos, opcional)
 
-En OSM hay dos playas sin nombre. Les puse nombres provisorios en `NOMBRES_PLAYA`,
-en `mdp-sombras/web/osm-mdp.js`:
+La zona ahora va de Constitución (un poco al norte de La Perla) a las playas del
+Faro (Alfar). Son 19 playas. Ocho no tienen nombre en OSM y les puse el del lugar
+más cercano (`NOMBRES_PLAYA`, en `mdp-sombras/web/osm-mdp.js`):
 
-| id de OSM | Dónde está | Nombre provisorio |
+| id de OSM | Nombre que le puse | Por qué |
 |---|---|---|
-| `way/1251478745` | -38.0392, -57.5365, entre Playa Grande y el puerto | Sur de Playa Grande |
-| `way/1338991102` | -38.0076, -57.5340, al este de Las Toscas | Este de Las Toscas |
+| `way/314453123`, `way/314450119`, `way/314450116` | Constitución norte / Constitución / Constitución sur | Están alrededor de la rotonda de Constitución |
+| `way/1338991102` | Playa Centro | Al lado de la Escalera Imperial, OSM tiene un punto "Playa Centro" |
+| `way/1251478745`, `way/1251478737` | Playa Club Náutico (norte / sur) | Al lado del Club Náutico |
+| `way/1332758970` | Playa La Reserva | En la Reserva Natural del Puerto |
+| `way/255082701` | Balcón del Sur | Al sur de Alfar, junto a los balnearios Balcón del Sur y Bocas del Toro |
 
-Podés verlas en https://www.openstreetmap.org/way/1251478745 y
-https://www.openstreetmap.org/way/1338991102.
+Waikiki (Punta Cantera) cae, según OSM, dentro de "Playa Faro" o en la punta sur de
+"Punta Mogotes". Las playas del Faro, al sur del faro y la restinga, son "Playa Alfar".
 
-**Qué pasarme:**
-- El nombre real de cada una.
-- Si alguna no tiene sentido como opción (por ejemplo, si la de al lado del puerto
-  no es una playa a la que irías). En un día parejo hoy puede salir primera por
-  desempate, así que si no va, la saco del ranking.
+**Qué pasarme:** los nombres que estén mal o que conozcas mejor, y si alguna no tiene
+sentido como opción (por ejemplo, el Club Náutico si no es pública).
 
 ---
 
@@ -190,5 +191,5 @@ Con eso ajusto `F_TIERRA`, `VIENTO_COMODO`, `PUNTOS_POR_KMH`, `CALOR_DESDE`,
 - [x] Earth Engine configurado y alturas por satélite calculadas
 - [ ] Mirar el mapa y pasarme las torres que estén mal
 - [ ] Cargar pisos a mano (empezando por `revisar.csv`) y exportar `alturas.json`
-- [ ] Nombres de las dos playas y si alguna sale del ranking
+- [ ] Revisar los nombres de las playas sin nombre en OSM y si alguna sale del ranking
 - [ ] En MdP: tabla de desnivel, comparación de marea y diario de playa

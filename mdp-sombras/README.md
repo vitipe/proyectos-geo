@@ -1,6 +1,7 @@
 # ¿Hasta qué hora hay sol en la playa?
 
-Simulador de la sombra de los edificios sobre Playa Grande, Varese, Bristol y La Perla.
+Simulador de la sombra de los edificios sobre las playas de Mar del Plata, de Constitución
+(un poco al norte de La Perla) a las playas del Faro (Alfar).
 Elegís fecha y hora y el mapa dibuja las sombras; para cada playa calcula qué
 porcentaje está en sombra y desde qué hora la mitad, o casi toda, queda sin sol.
 La arena se pinta según la hora en que cada parte pierde el sol, así se ve dónde
@@ -9,7 +10,8 @@ conviene ponerse.
 ## Cómo funciona
 
 1. **Datos:** edificios (`building`, `building:part`), playas (`natural=beach`)
-   y línea de costa de OpenStreetMap, de Playa Grande a La Perla.
+   y línea de costa de OpenStreetMap, de Constitución a las playas del Faro. Entran los edificios a menos
+   de 700 m de alguna playa: más lejos, su sombra no llega a la arena.
 2. **Altura de cada edificio,** en este orden: la que cargaste vos, `height` de
    OSM, `building:levels` × 3 m, la estimada por satélite (`data/alturas-estimadas.json`,
    ver fase 2) o una altura por defecto (ajustable).
@@ -53,8 +55,8 @@ Publicado en https://vitipe.github.io/proyectos-geo/sombras/.
 
 ### Fase 1: datos reales (hecha en octubre de 2026)
 
-`web/data/osm.json` es un snapshot de OpenStreetMap con 1.144 edificios, 9 playas
-y la línea de costa. Con él la página carga al instante y no depende de Overpass.
+`web/data/osm.json` es un snapshot de OpenStreetMap con 3.030 edificios, 19 playas
+y la línea de costa (diciembre de 2026, con la zona ampliada a Constitución y al Faro). Con él la página carga al instante y no depende de Overpass.
 
 Para actualizarlo (por ejemplo, después de subir alturas a OSM), desde la raíz del repo:
 
@@ -69,10 +71,10 @@ node -p 'require("./mdp-sombras/web/osm-mdp.js").OsmMdp.CONSULTA' \
 Overpass rechaza el User-Agent por defecto de curl (responde 406), por eso va el `-A`.
 También sirve el botón **Guardar datos OSM**, que aparece cuando la página no encuentra el snapshot.
 
-Pendiente: dos playas no tienen nombre en OSM: `way/1251478745` (al sur de Playa
-Grande, -38.0392, -57.5365) y `way/1338991102` (al este de Las Toscas, -38.0076,
--57.5340). Por ahora tienen nombres descriptivos en `NOMBRES_PLAYA` (`web/osm-mdp.js`).
-Lo mejor es ponerles nombre en OSM y regenerar el snapshot.
+Pendiente: ocho playas no tienen nombre en OSM. En `NOMBRES_PLAYA` (`web/osm-mdp.js`)
+llevan el del lugar más cercano (Constitución, Playa Centro, Club Náutico, La Reserva,
+Balcón del Sur). Lo mejor es ponerles nombre en OSM y regenerar el snapshot.
+`PLAYAS_EXCLUIDAS` saca polígonos de `natural=beach` que no son playas.
 
 ### Fase 2: alturas de los edificios que importan
 

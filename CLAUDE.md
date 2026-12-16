@@ -68,7 +68,8 @@ cambia la API de `sombras.js` (`parsearOSM`, `altura`, `sol`, `sombraEdificio`,
 `orientacionPlaya`, `bordeTierra`, `sombraMuro`, `exposicion`…), hay que revisar
 las dos páginas.
 
-`osm-mdp.js` define la zona (Playa Grande a La Perla), la consulta a Overpass,
+`osm-mdp.js` define la zona (de Constitución a las playas del Faro / Alfar; los edificios
+entran si están a menos de 700 m de una playa), la consulta a Overpass, `prepararPlayas`,
 la carga del snapshot y de las alturas, y helpers de fecha con UTC−3 fijo. También
 `AJUSTES` (desnivel calle–arena y altura por defecto, compartidos por las dos
 páginas) y `NOMBRES_PLAYA` (nombres para playas sin nombre en OSM).

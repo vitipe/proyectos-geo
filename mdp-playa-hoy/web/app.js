@@ -2,7 +2,7 @@
 // y la sombra de los edificios, y arma un ranking para la hora elegida.
 // Reutiliza los datos y la geometría de la página de sombras (../sombras/).
 
-const { CENTRO, ZONA, AJUSTES, NOMBRES_PLAYA, hhmm, aMinutos, fechaHora, hoyISO, sumarDias } = window.OsmMdp;
+const { CENTRO, ZONA, AJUSTES, prepararPlayas, hhmm, aMinutos, fechaHora, hoyISO, sumarDias } = window.OsmMdp;
 const S = window.Sombras;
 const proy = S.proyeccion(CENTRO[0], CENTRO[1]);
 const $ = (id) => document.getElementById(id);
@@ -28,6 +28,8 @@ const DIAS_CONFIABLES = 3;    // desde el cuarto día, el viento pronosticado ca
 const HORAS_GRAFICO = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
 const DIAS_SEMANA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 const COLORES_PLAYA = ["#185fa5", "#d85a30", "#1d9e75", "#7f77dd", "#ba7517", "#d4537e"];
+const PLAYAS_EN_GRAFICO = 5;  // las de mejor puntaje promedio del día (más la elegida)
+const ETIQUETAS_FIJAS = 5;    // en el mapa, las primeras del ranking llevan el nombre siempre visible
 
 const PUNTOS_CARDINALES = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO"];
 const cardinal = (g) => PUNTOS_CARDINALES[Math.round((((g % 360) + 360) % 360) / 22.5) % 16];
@@ -137,7 +139,8 @@ async function iniciar() {
     window.OsmMdp.cargarAlturas(DATOS_SOMBRAS),
     cargarPronostico(),
   ]);
-  const { edificios, playas, costas } = S.parsearOSM(osm);
+  const { edificios, playas: todas, costas } = S.parsearOSM(osm);
+  const playas = prepararPlayas(todas).sort((a, b) => b.lat - a.lat);
   if (!playas.length) throw new Error("no hay playas en los datos de OpenStreetMap");
 
   const costasXY = costas.map((c) => c.ll.map(proy.aXY));
@@ -145,15 +148,13 @@ async function iniciar() {
     e.xy = e.ll.map(proy.aXY);
     e.h = S.altura(e.tags, alturas.manual[e.id], AJUSTES.alturaDefecto, alturas.satelite[e.id]).h;
   });
-  playas.forEach((p, i) => {
+  playas.forEach((p) => {
     p.xy = p.ll.map(proy.aXY);
     p.puntos = S.muestrear(p.xy, 1500);
-    p.etiqueta = p.nombre || NOMBRES_PLAYA[p.id] || `Playa ${i + 1}`;
     const o = S.orientacionPlaya(p.xy, costasXY);
     p.rumboMar = o.rumbo;
     p.fuenteRumbo = o.fuente;
     p.borde = S.bordeTierra(p.xy, p.rumboMar);   // muro de la costanera
-    p.color = COLORES_PLAYA[i % COLORES_PLAYA.length];
   });
   avisar(`${playas.length} playas · pronóstico actualizado ${new Date().toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Argentina/Buenos_Aires" })}`);
 
@@ -175,7 +176,6 @@ async function iniciar() {
 
   playas.forEach((p) => {
     p.capa = L.polygon(p.ll.map(([lon, lat]) => [lat, lon]), { weight: 2, fillOpacity: 0.55 }).addTo(mapa);
-    p.capa.bindTooltip("", { permanent: true, direction: "right", className: "etiqueta-playa", offset: [8, 0] });
     p.capa.on("click", () => { estado.elegida = p; dibujar(); });
   });
   mapa.fitBounds(L.featureGroup(playas.map((p) => p.capa)).getBounds(), { padding: [40, 40] });
@@ -297,12 +297,15 @@ async function iniciar() {
       dibujarGrafico();
     }));
 
+    const conEtiqueta = new Set([...orden.slice(0, ETIQUETAS_FIJAS).map((r) => r.playa), estado.elegida]);
     res.forEach((r) => {
       const c = COLOR_CLASE[clase(r.puntaje)];
       r.playa.capa.setStyle({
         color: c.borde, fillColor: c.relleno, weight: r.playa === estado.elegida ? 4 : 2,
       });
-      r.playa.capa.setTooltipContent(`${r.playa.etiqueta} · ${r.puntaje}`);
+      r.playa.capa.unbindTooltip().bindTooltip(`${r.playa.etiqueta} · ${r.puntaje}`, {
+        permanent: conEtiqueta.has(r.playa), direction: "right", className: "etiqueta-playa", offset: [8, 0],
+      });
     });
 
     capaSombras.clearLayers();
@@ -350,11 +353,18 @@ async function iniciar() {
       const ev = evaluarTodas(estado.fecha, h * 60);
       playas.forEach((_, i) => series[i].push(ev ? ev.res[i].puntaje : null));
     });
+    // Solo las mejores del día y la elegida: con todas, el gráfico es ilegible
+    const promedio = (v) => { const ok = v.filter((x) => x !== null); return ok.length ? ok.reduce((a, b) => a + b) / ok.length : -1; };
+    const indices = playas.map((_, i) => i).sort((a, b) => promedio(series[b]) - promedio(series[a]))
+      .slice(0, PLAYAS_EN_GRAFICO);
+    const elegida = playas.indexOf(estado.elegida);
+    if (elegida >= 0 && !indices.includes(elegida)) indices.push(elegida);
     const datos = {
       labels: HORAS_GRAFICO.map((h) => `${h}h`),
-      datasets: playas.map((p, i) => ({
-        label: p.etiqueta, data: series[i], borderColor: p.color, backgroundColor: p.color,
-        borderWidth: p === estado.elegida ? 3 : 1.5, pointRadius: 0, tension: 0.25,
+      datasets: indices.map((i, k) => ({
+        label: playas[i].etiqueta, data: series[i],
+        borderColor: COLORES_PLAYA[k % COLORES_PLAYA.length], backgroundColor: COLORES_PLAYA[k % COLORES_PLAYA.length],
+        borderWidth: playas[i] === estado.elegida ? 3 : 1.5, pointRadius: 0, tension: 0.25,
       })),
     };
     if (grafico) {

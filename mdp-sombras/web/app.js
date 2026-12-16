@@ -1,8 +1,8 @@
-// Simulador de sombras de edificios sobre las playas de Playa Grande a La Perla.
+// Simulador de sombras de edificios sobre las playas de Mar del Plata, de Constitución al Faro.
 // Datos y utilidades compartidas en osm-mdp.js; geometría en sombras.js.
 
 const {
-  ZONA, CENTRO, CLAVE_ALTURAS, AJUSTES, NOMBRES_PLAYA, guardarLocal, descargar, hhmm, aMinutos, fechaHora, hoyISO,
+  ZONA, CENTRO, CLAVE_ALTURAS, AJUSTES, prepararPlayas, guardarLocal, descargar, hhmm, aMinutos, fechaHora, hoyISO,
 } = window.OsmMdp;
 const COLOR_FUENTE = {
   osm: { borde: "#888780", relleno: "#f1efe8", opacidad: 0.85 },
@@ -34,7 +34,8 @@ async function iniciar() {
   const [{ osm, origen }, alturas] = await Promise.all([
     window.OsmMdp.cargarOSM("data/", avisar), window.OsmMdp.cargarAlturas("data/"),
   ]);
-  const { edificios, playas, costas } = S.parsearOSM(osm);
+  const { edificios, playas: todas, costas } = S.parsearOSM(osm);
+  const playas = prepararPlayas(todas);
   const costasXY = costas.map((c) => c.ll.map(proy.aXY));
   $("estado").textContent = `${edificios.length} edificios y ${playas.length} playas de OpenStreetMap` +
     (origen === "overpass" ? " (descargados ahora)" : "");
@@ -44,15 +45,14 @@ async function iniciar() {
   }
 
   edificios.forEach((e) => (e.xy = e.ll.map(proy.aXY)));
-  playas.forEach((p, i) => {
+  playas.forEach((p) => {
     p.xy = p.ll.map(proy.aXY);
     p.grilla = S.grillaPlaya(p.xy);
     p.puntos = p.grilla.puntos;
-    p.etiqueta = p.nombre || NOMBRES_PLAYA[p.id] || `Playa ${i + 1}`;
     // Borde de tierra de la playa: el muro de la costanera, que da sombra si hay desnivel
     p.borde = S.bordeTierra(p.xy, S.orientacionPlaya(p.xy, costasXY).rumbo);
   });
-  playas.sort((a, b) => b.puntos.length - a.puntos.length);
+  playas.sort((a, b) => b.lat - a.lat);   // la lista va de norte a sur
 
   // Edificios cuya altura vale la pena cargar (ver PRUEBA)
   const soles = [];
@@ -124,7 +124,7 @@ async function iniciar() {
     minutos: 18 * 60,
     desnivel: AJUSTES.desnivel,
     defecto: AJUSTES.alturaDefecto,
-    playa: playas[0] || null,
+    playa: playas.find((p) => p.etiqueta === "Playa Grande") || playas[0] || null,
   };
   $("fecha").value = estado.fecha;
   $("hora").value = estado.minutos;

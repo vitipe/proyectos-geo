@@ -1,6 +1,6 @@
 # ¿A qué playa voy?
 
-Para el día y la hora que elijas, ordena las playas de Playa Grande a La Perla
+Para el día y la hora que elijas, ordena las playas de Constitución a las playas del Faro
 según cuánto viento les llega y cuánto sol les queda, y muestra el mejor
 horario de cada una en el día.
 

@@ -10,7 +10,7 @@ el mismo entorno de Python y el mismo proyecto de Earth Engine.
 |---|---|---|
 | [`mdp-costa/`](mdp-costa/README.md) | ¿Cuánto se movió la línea de costa al norte y al sur del puerto desde 1984? | CoastSat (Python + Earth Engine) |
 | [`guamini-agua/`](guamini-agua/README.md) | ¿Cómo varía el agua en lagunas y campos del partido con los ciclos de lluvia? | Earth Engine (Python + Code Editor) |
-| [`mdp-sombras/`](mdp-sombras/README.md) | ¿Hasta qué hora hay sol en Playa Grande, Varese, Bristol y La Perla? | OpenStreetMap + SunCalc, todo en el navegador |
+| [`mdp-sombras/`](mdp-sombras/README.md) | ¿Hasta qué hora hay sol en cada playa, de Constitución a las playas del Faro? | OpenStreetMap + SunCalc, todo en el navegador |
 | [`mdp-playa-hoy/`](mdp-playa-hoy/README.md) | ¿A qué playa voy hoy, según el viento y el sol? | Open-Meteo + el modelo de sombras |
 
 ## Plan general
