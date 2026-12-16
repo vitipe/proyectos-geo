@@ -104,8 +104,9 @@ a menos de 400 m de la arena, para cargarlas a mano. Lo que el satélite ve bajo
 por defecto. En el mapa, las alturas estimadas se ven en verde.
 
 **Después, a mano** las torres de `revisar.csv`. En diciembre de 2026 se cargaron
-7 con datos de internet (SkyscraperPage, Roomix y un listado de SkyscraperCity):
-Costa Galana, Torre del Parque y los Maral 27, 45, 46 y 52, además del Puelche.
+12 con datos de internet (SkyscraperPage, Roomix y listados de SkyscraperCity):
+Costa Galana, Torre del Parque, Zonda, Pampero, Apolo XVI, Neptuno XXX, Puelche
+y los Maral 27, 32, 45, 46 y 52.
 Las fuentes están en `datos/alturas-fuentes.csv`.
 Para el resto:
 

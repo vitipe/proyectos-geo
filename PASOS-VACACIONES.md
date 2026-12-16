@@ -83,16 +83,15 @@ Si algún día pide autorización de nuevo: `~/.venvs/gee/bin/earthengine authen
 Empezá por la lista `revisar.csv` del paso 1, que ya viene ordenada de la más
 cercana a la arena a la más lejana. Seguí con las que hayas visto mal en el paso 2.
 
-Ya están cargadas, con fuente de internet, 7 torres: Costa Galana, Torre del Parque,
-Puelche y los Maral 27, 45, 46 y 52. Las fuentes están en
+Ya están cargadas, con fuente de internet, 12 torres: Costa Galana, Torre del Parque,
+Zonda, Pampero, Apolo XVI, Neptuno XXX, Puelche y los Maral 27, 32, 45, 46 y 52. Las fuentes están en
 `mdp-sombras/datos/alturas-fuentes.csv`. En el mapa aparecen en azul.
 
 **Más rápido que Street View:** abrí estas fichas de Roomix en tu navegador y pasame
 los pisos que dice cada una. A mí el sitio me bloquea.
-- https://roomix.ai/edificio/maral-32 (Maral 32, P. P. Ramos 5585)
-- Buscá en Roomix o Google: Edificio Zonda (P. P. Ramos 5611), Edificio Pampero,
-  Edificio Apolo XVI, Ripalda XV, Neptuno XXX (P. P. Ramos 3263), Toledo, Delfi XVII,
-  Hotel Hermitage (torre Colón) y Hotel Antártida (Luro 2156).
+- Ripalda XV: las fuentes dicen 11 o 12 pisos, pero el satélite ve 16 a 20. ¿Cuántos tiene?
+- Toledo, Delfi XVII, Hotel Hermitage (torre Colón) y Hotel Antártida (Luro 2156):
+  no encontré datos confiables.
 
 1. Contá los pisos con Google Street View: **todos los pisos sobre la vereda,
    incluida la planta baja**. Alcanza con los de 4 pisos o más.
